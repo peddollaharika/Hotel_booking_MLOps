@@ -1,0 +1,5 @@
+outs:
+- md5: 220c19b7223fcd778c77599b1114c80f
+  size: 54298
+  hash: md5
+  path: hotel_bookings.csv
