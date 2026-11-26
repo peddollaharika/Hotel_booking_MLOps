@@ -1,0 +1,26 @@
+stages:
+  prepare:
+    cmd: python -m src.data_prep
+    deps:
+      - data/raw/hotel_bookings.csv
+      - src/data_prep.py
+      - src/config.py
+    params:
+      - data
+    outs:
+      - data/processed
+
+  train:
+    cmd: python -m src.train
+    deps:
+      - data/processed
+      - src/train.py
+      - src/features.py
+      - src/config.py
+    params:
+      - train
+    outs:
+      - models/model.joblib
+    metrics:
+      - metrics/metrics.json:
+          cache: false      # keep metrics in Git so you can `dvc metrics diff` between commits
