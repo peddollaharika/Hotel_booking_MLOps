@@ -8,7 +8,7 @@ data:
 
 train:
   experiment_name: HOTEL_CANCELLATION
-  n_trials: 15              # Optuna trials PER model (raise to 30-50 when happy)
+  n_trials: 3             # Optuna trials PER model (raise to 30-50 when happy)
   cv_folds: 3
   cv_metric: roc_auc        # classes are imbalanced (37% cancelled) -> not plain accuracy
   tune_sample_size: 25000   # tune on a sample for speed, refit best on the FULL train set

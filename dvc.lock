@@ -1,0 +1,75 @@
+schema: '2.0'
+stages:
+  prepare:
+    cmd: python -m src.data_prep
+    deps:
+    - path: data/raw/hotel_bookings.csv
+      hash: md5
+      md5: 5bf588c5a949443e021fb7c847d31b27
+      size: 16855599
+    - path: src/config.py
+      hash: md5
+      md5: c561cf4679c482076333e3030c5c50c3
+      size: 1481
+    - path: src/data_prep.py
+      hash: md5
+      md5: 88067fa5f6b2f094ef0627be13fd262d
+      size: 1323
+    params:
+      params.yaml:
+        data:
+          raw_path: data/raw/hotel_bookings.csv
+          train_path: data/processed/train.csv
+          test_path: data/processed/test.csv
+          test_size: 0.2
+          random_state: 42
+    outs:
+    - path: data/processed
+      hash: md5
+      md5: 636bf097d7adae1d9f99a25f863b6ebf.dir
+      size: 9529692
+      nfiles: 2
+  train:
+    cmd: python -m src.train
+    deps:
+    - path: data/processed
+      hash: md5
+      md5: 636bf097d7adae1d9f99a25f863b6ebf.dir
+      size: 9529692
+      nfiles: 2
+    - path: src/config.py
+      hash: md5
+      md5: c561cf4679c482076333e3030c5c50c3
+      size: 1481
+    - path: src/features.py
+      hash: md5
+      md5: e7485dea0174072a7ca3c37760365b31
+      size: 1620
+    - path: src/train.py
+      hash: md5
+      md5: d7dbe0a91b790369f9dd3b0691b810dc
+      size: 8406
+    params:
+      params.yaml:
+        train:
+          experiment_name: HOTEL_CANCELLATION
+          n_trials: 3
+          cv_folds: 3
+          cv_metric: roc_auc
+          tune_sample_size: 25000
+          models:
+          - LogisticRegression
+          - DecisionTree
+          - RandomForest
+          - HistGradientBoosting
+          model_path: models/model.joblib
+          metrics_path: metrics/metrics.json
+    outs:
+    - path: metrics/metrics.json
+      hash: md5
+      md5: fc22c3e1bc5c6e9259afd8fabadb1f77
+      size: 1175
+    - path: models/model.joblib
+      hash: md5
+      md5: a96ea9ee76ca69fd9a66e28e95fa49b2
+      size: 609393
