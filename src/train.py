@@ -128,7 +128,7 @@ def main():
         print(f"\n--- Optimizing {name} ---")
 
         with mlflow.start_run(run_name=name) as parent:
-            def objective(trial):
+            def objective(trial, space=space):
                 with mlflow.start_run(run_name=f"trial_{trial.number}", nested=True):
                     scaler, est = space(trial)
                     mlflow.log_params(trial.params)
@@ -185,7 +185,7 @@ def main():
     try:
         mlflow.register_model(f"runs:/{results[winner]['run_id']}/{winner}_hotel_model",
                               "hotel_cancellation_model")
-    except Exception as e:  # registry needs a DB-backed tracking store; don't fail the pipeline
+    except Exception as e: # noqa: BLE001
         print("Model registry skipped:", e)
 
     metrics_path = ROOT / tp["metrics_path"]
