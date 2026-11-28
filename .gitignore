@@ -5,6 +5,7 @@ myenv/
 mlruns/
 mlflow.db
 data/monitoring/
+data/ingested/
 .pytest_cache/
 .ruff_cache/
 .env
