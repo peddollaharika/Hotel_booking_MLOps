@@ -1,9 +1,15 @@
 .git
 .github
 .dvc
+.venv
+myenv
 mlruns
 mlflow.db
 data/raw
+data/ingested
+data/monitoring
+data/processed/X_*.csv
+data/processed/y_*.csv
 tests
 __pycache__
-.venv
+*.pyc

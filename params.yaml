@@ -1,23 +1,49 @@
-# Single source of truth for the pipeline. DVC tracks changes to these values.
+# Single source of truth for the whole pipeline (tracked by DVC).
 data:
   raw_path: data/raw/hotel_bookings.csv
+  ingested_path: data/ingested/hotel_bookings.csv
   train_path: data/processed/train.csv
   test_path: data/processed/test.csv
+  X_train_path: data/processed/X_train.csv
+  y_train_path: data/processed/y_train.csv
+  X_test_path: data/processed/X_test.csv
+  y_test_path: data/processed/y_test.csv
   test_size: 0.2
   random_state: 42
 
 train:
   experiment_name: HOTEL_CANCELLATION
-  n_trials: 3             # Optuna trials PER model (raise to 30-50 when happy)
+  n_trials: 15              # Optuna trials PER model
   cv_folds: 3
-  cv_metric: roc_auc        # classes are imbalanced (37% cancelled) -> not plain accuracy
-  tune_sample_size: 25000   # tune on a sample for speed, refit best on the FULL train set
+  cv_metric: roc_auc        # classes are imbalanced -> not plain accuracy
+  tune_sample_size: 25000   # tune on a sample, refit each winner on the FULL train set
   models: [LogisticRegression, DecisionTree, RandomForest, HistGradientBoosting]
   model_path: models/model.joblib
-  metrics_path: metrics/metrics.json
 
-drift:
-  alpha: 0.05               # p-value threshold for KS / chi-square
-  psi_threshold: 0.2        # PSI > 0.2 = significant shift
-  max_drifted_share: 0.2    # flag dataset drift if >20% of features drifted
-  report_path: reports/drift_report.json
+selection:                  # champion selection rules
+  max_overfit_gap: 0.08     # hard filter: (train ROC-AUC - CV ROC-AUC) must be below this
+  tolerance: 0.01           # models within 0.01 CV ROC-AUC of the best become finalists
+  weights:                  # finalists are ranked by this normalised cost (lower = better)
+    size: 0.4
+    train_time: 0.3
+    latency: 0.3
+
+evaluation:
+  metrics_path: reports/metrics.json
+  details_path: reports/evaluation_details.json
+  min_test_roc_auc: 0.80    # CI quality gate
+
+reports:
+  comparison_csv: reports/model_comparison.csv
+  comparison_md: reports/model_comparison.md
+  selection_json: reports/model_selection.json
+
+monitoring:
+  log_path: data/monitoring/inference_logs.csv
+  min_rows: 30
+  alpha: 0.05               # KS / chi-square p-value threshold
+  psi_threshold: 0.2
+  max_drifted_share: 0.2    # dataset drift if more than 20% of features drifted
+  report_json: reports/drift_report.json
+  report_html: reports/drift_report.html
+  alert_md: reports/drift_alert.md

@@ -1,7 +1,7 @@
 schema: '2.0'
 stages:
-  prepare:
-    cmd: python -m src.data_prep
+  data_ingestion:
+    cmd: python -m src.data_ingestion
     deps:
     - path: data/raw/hotel_bookings.csv
       hash: md5
@@ -9,51 +9,159 @@ stages:
       size: 16855599
     - path: src/config.py
       hash: md5
-      md5: c561cf4679c482076333e3030c5c50c3
-      size: 1481
-    - path: src/data_prep.py
+      md5: 564ee86bb023c8656abcc3af24ff62da
+      size: 1482
+    - path: src/data_ingestion.py
       hash: md5
-      md5: 88067fa5f6b2f094ef0627be13fd262d
-      size: 1323
+      md5: 44bb31e2972c46334eedc768afb99cc9
+      size: 1037
     params:
       params.yaml:
         data:
           raw_path: data/raw/hotel_bookings.csv
+          ingested_path: data/ingested/hotel_bookings.csv
           train_path: data/processed/train.csv
           test_path: data/processed/test.csv
+          X_train_path: data/processed/X_train.csv
+          y_train_path: data/processed/y_train.csv
+          X_test_path: data/processed/X_test.csv
+          y_test_path: data/processed/y_test.csv
           test_size: 0.2
           random_state: 42
     outs:
-    - path: data/processed
+    - path: data/ingested/hotel_bookings.csv
       hash: md5
-      md5: 636bf097d7adae1d9f99a25f863b6ebf.dir
-      size: 9529692
-      nfiles: 2
-  train:
-    cmd: python -m src.train
+      md5: 20e00e5ba40f5ee6bcd9b87fbf2670f9
+      size: 17055512
+  data_preprocessing:
+    cmd: python -m src.data_preprocessing
     deps:
-    - path: data/processed
+    - path: data/ingested/hotel_bookings.csv
       hash: md5
-      md5: 636bf097d7adae1d9f99a25f863b6ebf.dir
-      size: 9529692
-      nfiles: 2
+      md5: 20e00e5ba40f5ee6bcd9b87fbf2670f9
+      size: 17055512
     - path: src/config.py
       hash: md5
-      md5: c561cf4679c482076333e3030c5c50c3
-      size: 1481
+      md5: 564ee86bb023c8656abcc3af24ff62da
+      size: 1482
+    - path: src/data_preprocessing.py
+      hash: md5
+      md5: 1acba48722736ba5137cb3ca10ce05d9
+      size: 1459
+    params:
+      params.yaml:
+        data:
+          raw_path: data/raw/hotel_bookings.csv
+          ingested_path: data/ingested/hotel_bookings.csv
+          train_path: data/processed/train.csv
+          test_path: data/processed/test.csv
+          X_train_path: data/processed/X_train.csv
+          y_train_path: data/processed/y_train.csv
+          X_test_path: data/processed/X_test.csv
+          y_test_path: data/processed/y_test.csv
+          test_size: 0.2
+          random_state: 42
+    outs:
+    - path: data/processed/test.csv
+      hash: md5
+      md5: 12e1a4e8fbd50aa984e95eb000ba1575
+      size: 1906162
+    - path: data/processed/train.csv
+      hash: md5
+      md5: af10221525431a7b756569f7692f9daf
+      size: 7623530
+  feature_engineering:
+    cmd: python -m src.feature_engineering
+    deps:
+    - path: data/processed/test.csv
+      hash: md5
+      md5: 12e1a4e8fbd50aa984e95eb000ba1575
+      size: 1906162
+    - path: data/processed/train.csv
+      hash: md5
+      md5: af10221525431a7b756569f7692f9daf
+      size: 7623530
+    - path: src/config.py
+      hash: md5
+      md5: 564ee86bb023c8656abcc3af24ff62da
+      size: 1482
+    - path: src/feature_engineering.py
+      hash: md5
+      md5: 77d5e1dd7ffafdcb7b669f98e97df2ee
+      size: 866
+    params:
+      params.yaml:
+        data:
+          raw_path: data/raw/hotel_bookings.csv
+          ingested_path: data/ingested/hotel_bookings.csv
+          train_path: data/processed/train.csv
+          test_path: data/processed/test.csv
+          X_train_path: data/processed/X_train.csv
+          y_train_path: data/processed/y_train.csv
+          X_test_path: data/processed/X_test.csv
+          y_test_path: data/processed/y_test.csv
+          test_size: 0.2
+          random_state: 42
+    outs:
+    - path: data/processed/X_test.csv
+      hash: md5
+      md5: 84c0d737fd0778596a85b9dcf47ce53d
+      size: 1871258
+    - path: data/processed/X_train.csv
+      hash: md5
+      md5: 02ae5f7f8e85bab61f96ee3b77491e72
+      size: 7483954
+    - path: data/processed/y_test.csv
+      hash: md5
+      md5: e1f4e8985daf172a708c9ca03ddb9e50
+      size: 52351
+    - path: data/processed/y_train.csv
+      hash: md5
+      md5: ecff26e337e5374af408b20be8673d4f
+      size: 209359
+  model_building:
+    cmd: python -m src.model_building
+    deps:
+    - path: data/processed/X_train.csv
+      hash: md5
+      md5: 02ae5f7f8e85bab61f96ee3b77491e72
+      size: 7483954
+    - path: data/processed/y_train.csv
+      hash: md5
+      md5: ecff26e337e5374af408b20be8673d4f
+      size: 209359
+    - path: src/config.py
+      hash: md5
+      md5: 564ee86bb023c8656abcc3af24ff62da
+      size: 1482
     - path: src/features.py
       hash: md5
       md5: e7485dea0174072a7ca3c37760365b31
       size: 1620
-    - path: src/train.py
+    - path: src/model_building.py
       hash: md5
-      md5: d7dbe0a91b790369f9dd3b0691b810dc
-      size: 8406
+      md5: 0dd3ccc7418ed9360057963633e76cab
+      size: 8813
+    - path: src/selection.py
+      hash: md5
+      md5: 474243ab3ff2690bc95a98db5c34b2eb
+      size: 1609
     params:
       params.yaml:
+        reports:
+          comparison_csv: reports/model_comparison.csv
+          comparison_md: reports/model_comparison.md
+          selection_json: reports/model_selection.json
+        selection:
+          max_overfit_gap: 0.08
+          tolerance: 0.01
+          weights:
+            size: 0.4
+            train_time: 0.3
+            latency: 0.3
         train:
           experiment_name: HOTEL_CANCELLATION
-          n_trials: 3
+          n_trials: 15
           cv_folds: 3
           cv_metric: roc_auc
           tune_sample_size: 25000
@@ -63,13 +171,58 @@ stages:
           - RandomForest
           - HistGradientBoosting
           model_path: models/model.joblib
-          metrics_path: metrics/metrics.json
     outs:
-    - path: metrics/metrics.json
-      hash: md5
-      md5: fc22c3e1bc5c6e9259afd8fabadb1f77
-      size: 1175
     - path: models/model.joblib
       hash: md5
-      md5: a96ea9ee76ca69fd9a66e28e95fa49b2
-      size: 609393
+      md5: 2c9420a695a196eddaa826b2134de68d
+      size: 312527
+    - path: reports/model_comparison.csv
+      hash: md5
+      md5: f181eafa804b11edaed1b590b2f85fbb
+      size: 639
+    - path: reports/model_comparison.md
+      hash: md5
+      md5: 0113da7d39e412f8649293ce49c2e60f
+      size: 569
+    - path: reports/model_selection.json
+      hash: md5
+      md5: 466a725e68b8afdc5f827a27e01955fc
+      size: 947
+  model_evaluation:
+    cmd: python -m src.model_evaluation
+    deps:
+    - path: data/processed/X_test.csv
+      hash: md5
+      md5: 84c0d737fd0778596a85b9dcf47ce53d
+      size: 1871258
+    - path: data/processed/y_test.csv
+      hash: md5
+      md5: e1f4e8985daf172a708c9ca03ddb9e50
+      size: 52351
+    - path: models/model.joblib
+      hash: md5
+      md5: 2c9420a695a196eddaa826b2134de68d
+      size: 312527
+    - path: reports/model_selection.json
+      hash: md5
+      md5: 466a725e68b8afdc5f827a27e01955fc
+      size: 947
+    - path: src/model_evaluation.py
+      hash: md5
+      md5: e2bd05a97478459fea755bc1e8ffd095
+      size: 1980
+    params:
+      params.yaml:
+        evaluation:
+          metrics_path: reports/metrics.json
+          details_path: reports/evaluation_details.json
+          min_test_roc_auc: 0.8
+    outs:
+    - path: reports/evaluation_details.json
+      hash: md5
+      md5: 93fdeb7a8dea768721f72ebe0a858702
+      size: 875
+    - path: reports/metrics.json
+      hash: md5
+      md5: 6ad9431deed60641da63ea8712a12b05
+      size: 392

@@ -1,0 +1,43 @@
+{
+  "champion": "HistGradientBoosting",
+  "eligible": [
+    "LogisticRegression",
+    "DecisionTree",
+    "RandomForest",
+    "HistGradientBoosting"
+  ],
+  "rejected_for_overfitting": [],
+  "finalists": [
+    {
+      "model": "HistGradientBoosting",
+      "cv_score": 0.8794,
+      "cost": 0.0
+    },
+    {
+      "model": "RandomForest",
+      "cv_score": 0.8754,
+      "cost": 1.0
+    }
+  ],
+  "note": "",
+  "criteria": {
+    "cv_metric": "roc_auc",
+    "max_overfit_gap": 0.08,
+    "tolerance": 0.01,
+    "weights": {
+      "size": 0.4,
+      "train_time": 0.3,
+      "latency": 0.3
+    }
+  },
+  "champion_row": {
+    "model": "HistGradientBoosting",
+    "cv_score": 0.8793568428166264,
+    "train_score": 0.91337409053123,
+    "gap": 0.03401724771460357,
+    "train_accuracy": 0.8473818463214009,
+    "size_mb": 0.312527,
+    "train_time_s": 6.720314800040796,
+    "latency_ms": 24.76219995878637
+  }
+}

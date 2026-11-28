@@ -1,26 +1,77 @@
 stages:
-  prepare:
-    cmd: python -m src.data_prep
+  data_ingestion:
+    cmd: python -m src.data_ingestion
     deps:
       - data/raw/hotel_bookings.csv
-      - src/data_prep.py
+      - src/data_ingestion.py
       - src/config.py
     params:
       - data
     outs:
-      - data/processed
+      - data/ingested/hotel_bookings.csv
 
-  train:
-    cmd: python -m src.train
+  data_preprocessing:
+    cmd: python -m src.data_preprocessing
     deps:
-      - data/processed
-      - src/train.py
+      - data/ingested/hotel_bookings.csv
+      - src/data_preprocessing.py
+      - src/config.py
+    params:
+      - data
+    outs:
+      - data/processed/train.csv
+      - data/processed/test.csv
+
+  feature_engineering:
+    cmd: python -m src.feature_engineering
+    deps:
+      - data/processed/train.csv
+      - data/processed/test.csv
+      - src/feature_engineering.py
+      - src/config.py
+    params:
+      - data
+    outs:
+      - data/processed/X_train.csv
+      - data/processed/y_train.csv
+      - data/processed/X_test.csv      # quarantined: only the evaluation stage reads it
+      - data/processed/y_test.csv
+
+  model_building:
+    cmd: python -m src.model_building
+    deps:
+      - data/processed/X_train.csv
+      - data/processed/y_train.csv
+      - src/model_building.py
+      - src/selection.py
       - src/features.py
       - src/config.py
     params:
       - train
+      - selection
+      - reports
     outs:
       - models/model.joblib
+      - reports/model_comparison.csv:
+          cache: false
+      - reports/model_comparison.md:
+          cache: false
+      - reports/model_selection.json:
+          cache: false
+
+  model_evaluation:
+    cmd: python -m src.model_evaluation
+    deps:
+      - models/model.joblib
+      - data/processed/X_test.csv
+      - data/processed/y_test.csv
+      - reports/model_selection.json
+      - src/model_evaluation.py
+    params:
+      - evaluation
+    outs:
+      - reports/evaluation_details.json:
+          cache: false
     metrics:
-      - metrics/metrics.json:
-          cache: false      # keep metrics in Git so you can `dvc metrics diff` between commits
+      - reports/metrics.json:
+          cache: false

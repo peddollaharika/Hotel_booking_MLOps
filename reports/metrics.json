@@ -1,0 +1,12 @@
+{
+  "champion": "HistGradientBoosting",
+  "test_accuracy": 0.8342886621575146,
+  "test_precision": 0.735286875153903,
+  "test_recall": 0.6218242399000417,
+  "test_f1": 0.673812478844635,
+  "test_roc_auc": 0.8958415298987649,
+  "train_roc_auc": 0.91337409053123,
+  "cv_roc_auc": 0.8793568428166264,
+  "overfit_gap": 0.03401724771460357,
+  "generalisation_gap": 0.01753256063246511
+}

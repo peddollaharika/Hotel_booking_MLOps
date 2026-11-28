@@ -1,21 +1,18 @@
 import json
-import sys
-from pathlib import Path
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # so `import src` works
 
 import pandas as pd
 import streamlit as st
 
 from src.config import RAW_INPUT_COLUMNS, ROOT, load_params
-from src.drift import detect_drift, simulate_drift
+from src.monitor_drift import analyse, load_logs, log_path, log_predictions, simulate_drift
 from src.predict import predict
 
 st.set_page_config(page_title="Hotel Cancellation Predictor", page_icon="🏨", layout="wide")
 st.title("🏨 Hotel Booking Cancellation Predictor")
-tab_single, tab_batch, tab_drift, tab_model = st.tabs(
-    ["Single booking", "Batch (CSV)", "Data drift monitor", "Model info"])
+tab_live, tab_batch, tab_lineage, tab_drift = st.tabs(
+    ["🏨 Live inference", "📄 Batch (CSV)", "📊 Model lineage", "🛡️ Data drift"])
 
+PARAMS = load_params()
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August",
           "September", "October", "November", "December"]
 COUNTRIES = ["PRT", "GBR", "FRA", "ESP", "DEU", "ITA", "IRL", "BEL", "BRA", "USA", "NLD", "CHE",
@@ -33,8 +30,8 @@ def show_result(prob: float):
         c2.success("✅ Low risk")
 
 
-# ---------------------------------------------------------------- single booking
-with tab_single:
+# ---------------------------------------------------------------- live inference
+with tab_live:
     with st.form("booking"):
         a, b, c = st.columns(3)
         hotel = a.selectbox("Hotel", ["City Hotel", "Resort Hotel"])
@@ -79,9 +76,11 @@ with tab_single:
             "market_segment": market, "distribution_channel": channel, "reserved_room_type": room,
             "deposit_type": deposit, "customer_type": cust}])
         try:
-            show_result(float(predict(row)["cancel_probability"].iloc[0]))
+            result = predict(row)
+            show_result(float(result["cancel_probability"].iloc[0]))
+            log_predictions(row, result)          # every request is logged for drift monitoring
         except FileNotFoundError:
-            st.error("models/model.joblib not found. Run `dvc repro` (or `dvc pull`) first.")
+            st.error("models/model.joblib not found. Run `dvc repro` first.")
 
 # ---------------------------------------------------------------- batch
 with tab_batch:
@@ -93,49 +92,69 @@ with tab_batch:
         if missing:
             st.error(f"Missing columns: {missing}")
         else:
-            out = pd.concat([df, predict(df)], axis=1)
+            result = predict(df)
+            out = pd.concat([df, result], axis=1)
             st.metric("Predicted cancellation rate", f"{out['prediction'].mean():.1%}")
             st.dataframe(out.head(200))
             st.download_button("Download predictions", out.to_csv(index=False), "predictions.csv")
+            if st.button("Add these requests to the monitoring log"):
+                st.success(f"Logged {log_predictions(df, result)} rows")
 
-# ---------------------------------------------------------------- drift
+# ---------------------------------------------------------------- model lineage
+with tab_lineage:
+    metrics_file = ROOT / PARAMS["evaluation"]["metrics_path"]
+    comparison_file = ROOT / PARAMS["reports"]["comparison_csv"]
+    selection_file = ROOT / PARAMS["reports"]["selection_json"]
+    if metrics_file.exists():
+        m = json.loads(metrics_file.read_text())
+        st.subheader(f"Champion: {m['champion']}")
+        cols = st.columns(5)
+        for col, k in zip(cols, ["accuracy", "precision", "recall", "f1", "roc_auc"]):
+            col.metric(k, f"{m['test_' + k]:.3f}")
+        st.caption(f"Overfit gap (train - CV ROC-AUC): {m['overfit_gap']:.3f}")
+    if comparison_file.exists():
+        st.write("All candidate models (train / cross-validation only)")
+        st.dataframe(pd.read_csv(comparison_file))
+    if selection_file.exists():
+        sel = json.loads(selection_file.read_text())
+        st.write(f"Rejected for overfitting: {sel['rejected_for_overfitting'] or 'none'}")
+        st.write("Finalists ranked by cost (size, train time, latency):")
+        st.dataframe(pd.DataFrame(sel["finalists"]))
+    if not (metrics_file.exists() or comparison_file.exists()):
+        st.info("No reports found. Run `dvc repro` first.")
+
+# ---------------------------------------------------------------- data drift
 with tab_drift:
-    st.write("Compare new bookings against the **training data** distribution.")
-    dp = load_params()["drift"]
-    train_path = ROOT / load_params()["data"]["train_path"]
-    if not train_path.exists():
-        st.info("Reference data (data/processed/train.csv) not found in this deployment. "
-                "Run `dvc pull` or mount the data to enable drift monitoring.")
+    min_rows = PARAMS["monitoring"]["min_rows"]
+    logs = load_logs()
+    st.write(f"Logged production requests: **{len(logs)}** (need at least {min_rows} to analyse)")
+    train_file = ROOT / PARAMS["data"]["train_path"]
+    if not train_file.exists():
+        st.info("Baseline data (data/processed/train.csv) not found.")
     else:
-        use_sim = st.checkbox("Use simulated drifted data (demo)")
-        up2 = st.file_uploader("…or upload new bookings CSV", type="csv", key="drift")
-        current = None
-        if use_sim:
-            current = simulate_drift(pd.read_csv(ROOT / load_params()["data"]["test_path"]))
-        elif up2:
-            current = pd.read_csv(up2)
-        if current is not None:
-            rep = detect_drift(pd.read_csv(train_path), current, dp["alpha"],
-                               dp["psi_threshold"], dp["max_drifted_share"])
+        d1, d2, d3 = st.columns(3)
+        if d1.button("Generate normal sample traffic (demo)"):
+            sample = pd.read_csv(ROOT / PARAMS["data"]["test_path"]).sample(500, random_state=1)
+            log_path().unlink(missing_ok=True)
+            log_predictions(sample)
+            st.rerun()
+        if d2.button("Generate drifted traffic (demo)"):
+            sample = pd.read_csv(ROOT / PARAMS["data"]["test_path"]).sample(500, random_state=1)
+            log_path().unlink(missing_ok=True)
+            log_predictions(simulate_drift(sample))
+            st.rerun()
+        if d3.button("Clear logs"):
+            log_path().unlink(missing_ok=True)
+            st.rerun()
+
+        if len(logs) >= min_rows and st.button("Run drift detection", type="primary"):
+            rep = analyse(logs)
             (st.error if rep["dataset_drift"] else st.success)(
                 f"{rep['n_drifted']}/{rep['n_features']} features drifted "
                 f"({rep['drifted_share']:.0%}) → dataset drift: {rep['dataset_drift']}")
             tbl = pd.DataFrame(rep["features"]).T.sort_values("psi", ascending=False)
             st.dataframe(tbl)
-            st.bar_chart(tbl["psi"])
+            st.bar_chart(tbl["psi"].astype(float))
             if rep["dataset_drift"]:
-                st.warning("Recommended action: retrain on recent data (`dvc repro`) and compare in MLflow.")
-
-# ---------------------------------------------------------------- model info
-with tab_model:
-    m = ROOT / load_params()["train"]["metrics_path"]
-    if m.exists():
-        data = json.loads(m.read_text())
-        st.subheader(f"Deployed model: {data['best_model']}")
-        cols = st.columns(5)
-        for col, k in zip(cols, ["accuracy", "precision", "recall", "f1", "roc_auc"]):
-            col.metric(k, f"{data['test_' + k]:.3f}")
-        st.write("All candidate models (test set)")
-        st.dataframe(pd.DataFrame(data["all_models"]).T)
-    else:
-        st.info("metrics/metrics.json not found.")
+                st.warning("Recommended action: retrain on recent data (`dvc repro`) "
+                           "and compare in MLflow.")

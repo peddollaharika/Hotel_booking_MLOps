@@ -1,113 +1,132 @@
-# Hotel Booking Cancellation – End-to-End MLOps
+# 🏨 Hotel Booking Cancellation – End-to-End MLOps
 
-Predict `is_canceled` for hotel bookings.
-**MLflow** (tracking + registry) · **Optuna** (tuning) · **DVC** (data/model versioning + pipeline) ·
-**Drift detection** (KS / chi-square / PSI) · **Streamlit** (app) · **Docker + GitHub Actions** (CI/CD) · **AWS** (S3, ECR, EC2)
+Predicts whether a hotel booking will be cancelled (`is_canceled`). The project covers the full ML
+lifecycle: **data & pipeline versioning (DVC), Bayesian hyperparameter search (Optuna), experiment
+tracking (MLflow), multi-criteria champion selection, test-set quarantine, CI/CD quality gates,
+containerised serving (Docker + Streamlit), and production data-drift monitoring with
+scheduled alerting and retraining.**
+
+## Architecture
 
 ```
- hotel_bookings.csv ──dvc──► prepare ──► train (Optuna+MLflow) ──► models/model.joblib
-        │ (S3 remote)           │                  │                      │
-        ▼                       ▼                  ▼                      ▼
-   data versioning      train/test CSV      mlflow.db / UI        Streamlit app (Docker)
-                              │                                            ▲
-                              └──► drift.py (new data vs train data)       │
- git push ──► GitHub Actions: lint + tests ──► dvc pull ──► docker build ──► ECR ──► EC2 ┘
+data/raw/hotel_bookings.csv
+   │  data_ingestion        validate schema
+   ▼
+data/ingested/…
+   │  data_preprocessing    dedup · drop leaky columns · remove bad rows · stratified split
+   ▼
+data/processed/train.csv, test.csv
+   │  feature_engineering   X / y files   (test files are QUARANTINED)
+   ▼
+X_train, y_train                                   X_test, y_test
+   │  model_building (Optuna + MLflow)                    │
+   │  4 models → overfit filter → tolerance → cost        │
+   ▼                                                      ▼
+models/model.joblib (champion) ──────────────► model_evaluation → reports/metrics.json
+   │
+   ├──► app.py (Streamlit) ──logs requests──► data/monitoring/inference_logs.csv
+   │                                                   │
+   │                                     src/monitor_drift.py (KS / chi² / PSI)
+   │                                                   ▼
+   │                                   reports/drift_report.html · .json · drift_alert.md
+   ▼
+GitHub Actions
+  main.yaml                       lint → pytest → dvc repro → quality gate → Docker build
+                                  → container smoke test → push to Docker Hub
+  scheduled_drift_retrain.yaml    weekly drift check → GitHub issue + webhook → dvc repro (CT)
 ```
 
-## Project layout
-```
-params.yaml            all settings (trials, thresholds, paths) – tracked by DVC
-dvc.yaml               pipeline: prepare -> train
-src/config.py          columns, leakage list
-src/features.py        feature engineering + preprocessing (INSIDE the sklearn pipeline)
-src/data_prep.py       cleaning + stratified split
-src/train.py           Optuna + MLflow, 4 models, picks best, saves model + metrics
-src/drift.py           data-drift report (CLI exits 1 on drift)
-src/predict.py         model loading / scoring
-app/streamlit_app.py   Predict | Batch CSV | Drift monitor | Model info
-tests/                 unit tests that run on synthetic data (used by CI)
-Dockerfile, requirements*.txt, .github/workflows/{ci-cd,retrain}.yml
-```
+## Repository structure
 
-## 1. Local setup
-```bash
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-# put hotel_bookings.csv in data/raw/
-git init && dvc init
 ```
-
-## 2. Version the data with DVC (S3 remote)
-```bash
-dvc add data/raw/hotel_bookings.csv
-git add data/raw/hotel_bookings.csv.dvc data/raw/.gitignore .dvc .dvcignore
-git commit -m "track raw data with dvc"
-
-dvc remote add -d s3remote s3://<your-bucket>/dvc-store
-dvc remote modify s3remote region <your-region>
-aws configure                                           # IAM user with S3 access
-dvc push
+.github/workflows/main.yaml                  CI/CD
+.github/workflows/scheduled_drift_retrain.yaml   drift alert + continuous training
+data/raw/hotel_bookings.csv                  raw data (committed: 16 MB)
+src/data_ingestion.py                        stage 1
+src/data_preprocessing.py                    stage 2
+src/feature_engineering.py                   stage 3
+src/model_building.py                        stage 4: Optuna + MLflow + champion selection
+src/model_evaluation.py                      stage 5: one-time evaluation on the test set
+src/selection.py                             champion-selection rules (unit-tested)
+src/quality_gate.py                          CI gate
+src/monitor_drift.py                         inference logging + drift detection + alerts
+src/features.py, config.py, predict.py       shared code
+tests/                                       19 tests (data, model, monitoring)
+app.py                                       Streamlit app (4 tabs)
+Dockerfile, .dockerignore                    non-root production image
+params.yaml, dvc.yaml, dvc.lock              configuration and pipeline
+requirements-dvc.txt                         training / CI dependencies
+requirements.txt                             slim serving dependencies (Docker)
 ```
 
-## 3. Run the pipeline + MLflow
-```bash
-dvc repro                       # prepare -> train (several minutes)
-mlflow ui --backend-store-uri sqlite:///mlflow.db       # http://127.0.0.1:5000
-dvc metrics show                # best model's test metrics
-dvc push && git add dvc.lock dvc.yaml params.yaml metrics/metrics.json && git commit -m "first model"
-```
-In MLflow you'll see one parent run per model with a nested child run per Optuna trial.
-Change `n_trials` in `params.yaml`, run `dvc repro` again, then `dvc metrics diff` to compare experiments.
+## Key design decisions
 
-## 4. Data drift
-```bash
-python -m src.drift --current data/processed/test.csv   # same distribution -> no drift (exit 0)
-python -m src.drift --simulate                          # shifted data -> drift (exit 1)
-```
-Report goes to `reports/drift_report.json`. The Streamlit "Data drift monitor" tab does the same interactively.
-Drift detected → run the **Retrain** workflow (or `dvc repro` locally) and compare in MLflow.
-
-## 5. Streamlit
-```bash
-streamlit run app/streamlit_app.py
-```
-
-## 6. Docker (test locally first)
-```bash
-docker build -t hotel-app . && docker run -p 8501:8501 hotel-app
-```
-> Pin `scikit-learn`, `pandas`, `numpy` in `requirements-deploy.txt` to the **exact** versions you trained with
-> (`pip freeze`). A model pickled with one sklearn version can break on another.
-
-## 7. AWS setup (one time)
-1. **S3 bucket** – DVC remote (step 2).
-2. **ECR repository** – e.g. `hotel-app`.
-3. **EC2** (Ubuntu, t3.small+) – install Docker + AWS CLI (`sudo apt install -y docker.io awscli`,
-   `sudo usermod -aG docker ubuntu`). Attach an **IAM role** with `AmazonEC2ContainerRegistryReadOnly`.
-   Security group: inbound **22** (SSH) and **80** (HTTP).
-4. **GitHub → Settings → Secrets → Actions**:
-   `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `ECR_REPOSITORY` (name only),
-   `EC2_HOST` (public IP/DNS), `EC2_USER` (`ubuntu`), `EC2_SSH_KEY` (contents of the .pem file).
-   The IAM user for the secrets needs S3 (DVC) + ECR push permissions.
-
-## 8. CI/CD
-`git push origin main` →
-1. **test**: `ruff` + `pytest` (no data needed)
-2. **build-and-push**: `dvc pull` model → build image → push to ECR
-3. **deploy**: SSH to EC2 → pull image → restart container → open `http://<EC2_HOST>`
-
-Pull requests only run step 1. The model file must be `dvc push`ed **before** you push the commit,
-otherwise `dvc pull` in CI can't find it.
-
-## Design decisions (good for your viva)
 | Decision | Why |
 |---|---|
-| Dropped `reservation_status`, `reservation_status_date`, `assigned_room_type` | **Target leakage** – known only after the outcome. Keeping them gives ~100% fake accuracy. |
-| Dropped `company`, `agent`, `arrival_date_year` | 94% missing / ID with huge cardinality / can't generalise to future years |
-| Removed 32k duplicate rows | Duplicates leak between train and test. Cancel rate changes 37% → 27.5% after this. |
-| Metric = ROC-AUC (CV) + F1/recall | Classes are imbalanced; accuracy alone is misleading |
-| Preprocessing inside `Pipeline` | CV has no leakage; the Streamlit app sends raw columns |
-| New pipeline built per trial | The Iris code mutates one global pipeline with `set_params` – works, but is fragile |
-| Tune on a 25k sample, refit best on full train | Dataset is ~87k rows; keeps tuning fast |
-| Best model chosen on **CV score**, not test | Choosing on test data would make the test score optimistic |
-| Dropped KNN/GaussianNB | KNN is slow at inference on 87k rows; NB is weak here. Add them back in `train.py` if required. |
+| Dropped `reservation_status`, `reservation_status_date`, `assigned_room_type` | **Target leakage**: only known after the outcome |
+| Dropped `company`, `agent`, `arrival_date_year` | 94% missing / high-cardinality ID / cannot generalise to future years |
+| Removed ~32k duplicate rows | Duplicates leak between train and test (cancel rate 37% → 27.5%) |
+| ROC-AUC for tuning, F1/recall reported | Imbalanced classes make accuracy misleading |
+| Preprocessing inside the sklearn `Pipeline` | No leakage in CV; the app sends raw columns |
+| Test set quarantined | `model_building` never reads it; only `model_evaluation` does, once |
+| Champion ≠ best score | Overfit gap < 0.08 (hard filter) → models within 0.01 of the best → lowest cost = 0.4·size + 0.3·train time + 0.3·latency |
+| Quality gate | CI fails if test ROC-AUC < 0.80 or overfit gap ≥ 0.08 |
+| Drift = KS (numeric), chi² (categorical), PSI | Rare categories are grouped first, so small samples don't cause false alarms |
+
+## Quickstart (Windows)
+
+```bash
+python -m venv .venv
+.venv\Scripts\activate
+pip install -r requirements-dvc.txt
+
+dvc repro                 # runs all 5 stages (several minutes)
+dvc metrics show
+mlflow ui --backend-store-uri sqlite:///mlflow.db     # http://127.0.0.1:5000
+
+python -m pytest tests/ -v
+ruff check .
+
+streamlit run app.py      # http://localhost:8501
+```
+
+### Drift monitoring
+```bash
+python -m src.monitor_drift --generate-sample-data   # normal traffic  -> no drift
+python -m src.monitor_drift --simulate-drift         # shifted traffic -> drift, writes reports/drift_alert.md
+python -m src.monitor_drift                          # analyse the real logs written by the app
+```
+Open `reports/drift_report.html` for the visual report.
+
+### Docker
+```bash
+docker build -t hotel-booking-mlops .
+docker run -p 8501:8501 hotel-booking-mlops
+```
+The image needs `models/model.joblib` and `reports/`, which `dvc repro` creates.
+
+## CI/CD
+
+Every push / pull request to `main` runs `.github/workflows/main.yaml`:
+1. `ruff` lint and `pytest` (19 tests, synthetic data)
+2. `dvc repro`: retrains the whole pipeline on GitHub (5 trials per model to keep it short)
+3. **Quality gate**
+4. Model comparison table published to the run summary
+5. Docker build + container health smoke test
+6. Push to Docker Hub (only on `main`, only if the secrets below exist)
+
+Optional secrets (Settings → Secrets and variables → Actions):
+`DOCKERHUB_USERNAME`, `DOCKERHUB_TOKEN` (Docker Hub → Account settings → Personal access tokens),
+`ALERT_WEBHOOK_URL` (Slack/Discord).
+
+### Scheduled drift check and retraining
+`scheduled_drift_retrain.yaml` runs every Monday (or manually: Actions → Run workflow, tick
+"simulate drift" to demo it). If dataset drift is found it opens a GitHub issue, sends the webhook,
+retrains with `dvc repro`, applies the quality gate and commits the refreshed reports.
+
+## Notes / limitations
+- No DVC remote is used: the raw CSV is small enough to live in Git, and CI retrains from it.
+  For larger data, add a remote (`dvc remote add -d storage s3://…`) and `dvc push`/`dvc pull`.
+- The retrained model from the scheduled job is uploaded as a workflow artifact; it is not stored
+  in Git.
+- Candidate models other than the champion are tracked in MLflow, not saved as separate files.

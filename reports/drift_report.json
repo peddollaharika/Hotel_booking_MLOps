@@ -1,0 +1,160 @@
+{
+  "n_features": 25,
+  "n_drifted": 6,
+  "drifted_share": 0.24,
+  "dataset_drift": true,
+  "n_reference_rows": 69782,
+  "n_current_rows": 500,
+  "features": {
+    "lead_time": {
+      "test": "ks",
+      "p_value": 1.2990231427432894e-27,
+      "psi": 0.8721705869083594,
+      "drifted": true
+    },
+    "arrival_date_week_number": {
+      "test": "ks",
+      "p_value": 0.9219704297149347,
+      "psi": 0.008895325716901749,
+      "drifted": false
+    },
+    "arrival_date_day_of_month": {
+      "test": "ks",
+      "p_value": 0.572014512854712,
+      "psi": 0.007544815992366521,
+      "drifted": false
+    },
+    "stays_in_weekend_nights": {
+      "test": "ks",
+      "p_value": 0.9999999791343095,
+      "psi": 0.0016817738179533896,
+      "drifted": false
+    },
+    "stays_in_week_nights": {
+      "test": "ks",
+      "p_value": 0.8941265275596502,
+      "psi": 0.005191955596248328,
+      "drifted": false
+    },
+    "adults": {
+      "test": "ks",
+      "p_value": 0.9999999999999989,
+      "psi": 0.0008540461263755111,
+      "drifted": false
+    },
+    "children": {
+      "test": "ks",
+      "p_value": 0.9999999999534965,
+      "psi": 0.0,
+      "drifted": false
+    },
+    "babies": {
+      "test": "ks",
+      "p_value": 1.0,
+      "psi": 0.0,
+      "drifted": false
+    },
+    "is_repeated_guest": {
+      "test": "ks",
+      "p_value": 1.0,
+      "psi": 0.0,
+      "drifted": false
+    },
+    "previous_cancellations": {
+      "test": "ks",
+      "p_value": 1.0,
+      "psi": 0.0,
+      "drifted": false
+    },
+    "previous_bookings_not_canceled": {
+      "test": "ks",
+      "p_value": 0.9999999999967705,
+      "psi": 0.0,
+      "drifted": false
+    },
+    "booking_changes": {
+      "test": "ks",
+      "p_value": 1.0,
+      "psi": 5.1720972565336316e-05,
+      "drifted": false
+    },
+    "days_in_waiting_list": {
+      "test": "ks",
+      "p_value": 1.0,
+      "psi": 0.0,
+      "drifted": false
+    },
+    "adr": {
+      "test": "ks",
+      "p_value": 6.8231598527079665e-40,
+      "psi": 0.4892326365627145,
+      "drifted": true
+    },
+    "required_car_parking_spaces": {
+      "test": "ks",
+      "p_value": 0.9999999087966888,
+      "psi": 0.0,
+      "drifted": false
+    },
+    "total_of_special_requests": {
+      "test": "ks",
+      "p_value": 5.059372287958866e-114,
+      "psi": 4.259952698070101,
+      "drifted": true
+    },
+    "hotel": {
+      "test": "chi2",
+      "p_value": 0.7405077501016719,
+      "psi": 0.0002855849078750546,
+      "drifted": false
+    },
+    "arrival_date_month": {
+      "test": "chi2",
+      "p_value": 0.0,
+      "psi": 6.079819817866774,
+      "drifted": true
+    },
+    "meal": {
+      "test": "chi2",
+      "p_value": 0.9949879065879469,
+      "psi": 0.00014563937994538294,
+      "drifted": false
+    },
+    "country": {
+      "test": "chi2",
+      "p_value": 0.11286614258282189,
+      "psi": 0.04156865808868088,
+      "drifted": false
+    },
+    "market_segment": {
+      "test": "chi2",
+      "p_value": 1.0904664332647008e-50,
+      "psi": 1.698833771228557,
+      "drifted": true
+    },
+    "distribution_channel": {
+      "test": "chi2",
+      "p_value": 0.5579676418698365,
+      "psi": 0.003898381260820744,
+      "drifted": false
+    },
+    "reserved_room_type": {
+      "test": "chi2",
+      "p_value": 0.3237517918068962,
+      "psi": 0.025155017349477775,
+      "drifted": false
+    },
+    "deposit_type": {
+      "test": "chi2",
+      "p_value": 0.0,
+      "psi": 1.5365386855969163,
+      "drifted": true
+    },
+    "customer_type": {
+      "test": "chi2",
+      "p_value": 0.7903754822295604,
+      "psi": 0.0022189648016204193,
+      "drifted": false
+    }
+  }
+}

@@ -1,4 +1,4 @@
-"""DVC stage 1: raw CSV -> cleaned, stratified train/test CSVs."""
+"""DVC stage 2: deduplicate, drop leaky columns, remove bad rows, stratified train/test split."""
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
@@ -14,12 +14,14 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     return df[RAW_INPUT_COLUMNS + [TARGET]].reset_index(drop=True)
 
 
+def split(df: pd.DataFrame, test_size: float, random_state: int):
+    return train_test_split(df, test_size=test_size, random_state=random_state, stratify=df[TARGET])
+
+
 def main():
     p = load_params()["data"]
-    df = clean(pd.read_csv(ROOT / p["raw_path"]))
-    train, test = train_test_split(
-        df, test_size=p["test_size"], random_state=p["random_state"], stratify=df[TARGET]
-    )
+    df = clean(pd.read_csv(ROOT / p["ingested_path"]))
+    train, test = split(df, p["test_size"], p["random_state"])
     for frame, key in [(train, "train_path"), (test, "test_path")]:
         out = ROOT / p[key]
         out.parent.mkdir(parents=True, exist_ok=True)

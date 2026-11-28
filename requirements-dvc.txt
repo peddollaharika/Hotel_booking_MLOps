@@ -1,0 +1,14 @@
+# Training / pipeline / testing environment (used locally and in GitHub Actions)
+pandas==3.1.1
+numpy==2.4.6
+scikit-learn==1.9.1
+scipy==1.17.1
+joblib==1.6.0
+pyyaml>=6.0
+mlflow>=2.14
+optuna>=3.6
+cloudpickle>=3.0
+dvc>=3.50
+streamlit>=1.35
+pytest>=8.0
+ruff>=0.5
